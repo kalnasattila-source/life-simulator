@@ -36,12 +36,12 @@ button:hover, button:focus-visible { background: #37b566; }
   <p id="info" class="small">Az első indítás letölti a játékot, ez egy kis időbe telik.</p>
   <p id="problem" role="alert"></p>
 </div>
-<script src="index.js?v=c4f0507e"></script>
+<script src="index.js?v=467196ce"></script>
 <script>
 if (!window.WebGL2RenderingContext) window.WebGL2RenderingContext = function () {};  // régi böngészőben is eljussunk a magyarázó feliratig
-const CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":14947308,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
-const VERSION = "c4f0507e";
-window.TOWN_SERVER = "";  // a közös város kiszolgálója (project.godot: config/town_server)
+const CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":14947372,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const VERSION = "467196ce";
+window.TOWN_SERVER = "wss://life-simulator-varos.kalnasattila.workers.dev/varos";  // a közös város kiszolgálója (project.godot: config/town_server)
 const THREADS = false;
 if (location.search === "?idomero") CONFIG.args = ["--", "--idomero"];
 const cover = document.getElementById("cover"), start = document.getElementById("start"), bar = document.getElementById("bar");

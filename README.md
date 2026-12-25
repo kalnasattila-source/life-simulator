@@ -4,6 +4,6 @@ Játékos tanulás kisiskolásoknak, böngészőben: számolás, betűk, angol, 
 
 **Játék: https://kalnasattila-source.github.io/life-simulator/**
 
-Gépen egérrel és billentyűzettel, telefonon fekvő kijelzőn, érintéssel. A haladást a böngésző őrzi, az adatok nem hagyják el a gépedet.
+Gépen egérrel és billentyűzettel, telefonon fekvő kijelzőn, érintéssel. A haladást a böngésző őrzi. A közös városba csak az lép be, aki szeretne: ilyenkor a figura helye, a listából választott becenév és az integetés megy el, szöveget nem lehet küldeni, és a kiszolgáló semmit nem ment el.
 
 A motor Godot Engine (MIT, lásd `GODOT_LICENSE.txt`), a képecskék Noto Color Emoji (SIL OFL 1.1, lásd `NotoColorEmoji_LICENSE.txt`), a szereplők a MakeHuman, a mozgások a Quaternius CC0 anyagaiból készültek.
