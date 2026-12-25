@@ -1,0 +1,9 @@
+{
+  "name": "life-simulator-varos",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-01",
+  "durable_objects": { "bindings": [{ "name": "TOWNS", "class_name": "TownRoom" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["TownRoom"] }],
+  // Innen lehet belépni (a játék oldala).
+  "vars": { "ORIGINS": "kalnasattila-source.github.io" }
+}
