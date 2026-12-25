@@ -1,0 +1,173 @@
+// Egy közös város: ki van bent, ki merre jár, és a közös játékok állása. Nem függ a Cloudflare-től, így böngészőben is
+// tesztelhető (server/dev). Biztonság: szabad szöveget soha nem továbbít, csak számokat és listából választott azonosítókat.
+
+export const LIMITS = { players: 24, message: 300, perSecond: 14, flushMs: 170, tagReach: 5, tagRest: 2500, area: 60, silentMs: 70000 };
+const WORLD = 8000;
+const LOOKS = /^[a-z0-9_]{1,20}$/;
+
+const number = (value, low, high) => typeof value === "number" && Number.isFinite(value) && value >= low && value <= high;
+const whole = (value, low, high) => Number.isInteger(value) && value >= low && value <= high;
+const round = (value) => Math.round(value * 100) / 100;
+
+export class Town {
+  // send(socket, text), close(socket, code, reason); clock: ezredmásodperc; later(fn, ms): időzítő
+  constructor({ send, close, clock = () => Date.now(), later = (run, ms) => setTimeout(run, ms) }) {
+    Object.assign(this, { send, close, clock, later });
+    this.players = new Map(); // socket -> játékos
+    this.nextId = 1;
+    this.timer = null;
+    this.tag = null; // {it, since, members: Set}
+    this.quiz = { round: 1, since: 0 };
+  }
+
+  // Újraéledés alvás után: a kapcsolathoz mentett adatból.
+  restore(socket, saved) {
+    if (!saved || !whole(saved.id, 1, 1e9)) return;
+    this.players.set(socket, { ...saved, dirty: false, count: 0, second: 0, seen: this.clock() });
+    this.nextId = Math.max(this.nextId, saved.id + 1);
+  }
+
+  saved(socket) {
+    const p = this.players.get(socket);
+    return p && { id: p.id, name: p.name, character: p.character, outfit: p.outfit, state: p.state };
+  }
+
+  get full() {
+    return this.players.size >= LIMITS.players;
+  }
+
+  message(socket, text) {
+    if (typeof text !== "string" || text.length > LIMITS.message) return this.close(socket, 1009, "tul nagy");
+    let data;
+    try { data = JSON.parse(text); } catch { return this.close(socket, 1007, "hibas"); }
+    if (data === null || typeof data !== "object") return this.close(socket, 1007, "hibas");
+    const player = this.players.get(socket);
+    if (!player) return data.t === "hello" ? this.join(socket, data) : this.close(socket, 1008, "koszonj");
+    player.seen = this.clock();
+    const second = Math.floor(this.clock() / 1000);
+    if (player.second !== second) { player.second = second; player.count = 0; }
+    if (++player.count > LIMITS.perSecond) return player.count > LIMITS.perSecond * 6 ? this.close(socket, 1008, "tul sok") : undefined;
+    if (data.t === "s") this.move(player, data.p);
+    else if (data.t === "g" && whole(data.g, 0, 15)) this.others(socket, { t: "g", id: player.id, g: data.g, to: whole(data.to, 1, 1e9) ? data.to : 0 });
+    else if (data.t === "c") this.look(socket, player, data);
+    else if (data.t === "tag") this.startTag(player);
+    else if (data.t === "touch" && whole(data.to, 1, 1e9)) this.touch(socket, player, data.to);
+    else if (data.t === "tagstop") this.leaveTag(player);
+    else if (data.t === "quiz") this.solve(socket, player, data.n);
+  }
+
+  join(socket, data) {
+    this.dropSilent();
+    if (this.full) { this.send(socket, '{"t":"full"}'); return this.close(socket, 4001, "tele"); }
+    if (!Array.isArray(data.name) || data.name.length !== 2 || !data.name.every((part) => whole(part, 0, 99)) || !LOOKS.test(data.character) || !LOOKS.test(data.outfit))
+      return this.close(socket, 1008, "hibas");
+    const player = { id: this.nextId++, name: [data.name[0], data.name[1]], character: data.character, outfit: data.outfit, state: null, dirty: false, count: 0, second: 0, seen: this.clock() };
+    this.send(socket, JSON.stringify({ t: "welcome", id: player.id, players: [...this.players.values()].map((p) => this.card(p)), tag: this.tag ? { it: this.tag.it, members: [...this.tag.members] } : null, quiz: this.quiz.round }));
+    this.players.set(socket, player);
+    this.others(socket, { t: "join", p: this.card(player) });
+  }
+
+  // saved: alvás után a bontott kapcsolat már nincs a listában, csak a mentett adata.
+  leave(socket, saved = null) {
+    const player = this.players.get(socket) ?? (whole(saved?.id, 1, 1e9) ? saved : null);
+    if (!player) return;
+    this.players.delete(socket);
+    this.everyone({ t: "leave", id: player.id });
+    this.leaveTag(player);
+  }
+
+  // Akinek elaludt a telefonja, ne álljon ott szoborként.
+  dropSilent() {
+    for (const [socket, p] of [...this.players]) {
+      if (this.clock() - p.seen > LIMITS.silentMs) { this.leave(socket); this.close(socket, 4002, "csend"); }
+    }
+  }
+
+  card(p) {
+    return [p.id, p.name, p.character, p.outfit, p.state];
+  }
+
+  // [x, y, z, irány, mód, sebesség]
+  move(player, p) {
+    if (!Array.isArray(p) || p.length !== 6 || !number(p[0], -WORLD, WORLD) || !number(p[1], -500, 1500) || !number(p[2], -WORLD, WORLD) || !number(p[3], -10, 10) || !whole(p[4], 0, 9) || !number(p[5], -5, 40)) return;
+    player.state = p.map(round);
+    player.dirty = true;
+    this.timer ??= this.later(() => this.flush(), LIMITS.flushMs);
+  }
+
+  // Egy üzenetben megy ki mindenki új helye: így a játékosszámmal nem négyzetesen nő a forgalom.
+  flush() {
+    this.timer = null;
+    this.dropSilent();
+    const moved = [...this.players.values()].filter((p) => p.dirty);
+    if (!moved.length) return;
+    for (const p of moved) p.dirty = false;
+    this.everyone({ t: "s", p: moved.map((p) => [p.id, ...p.state]) });
+  }
+
+  look(socket, player, data) {
+    if (!LOOKS.test(data.character) || !LOOKS.test(data.outfit)) return;
+    player.character = data.character;
+    player.outfit = data.outfit;
+    this.others(socket, { t: "c", id: player.id, character: player.character, outfit: player.outfit });
+  }
+
+  byId(id) {
+    for (const p of this.players.values()) if (p.id === id) return p;
+    return null;
+  }
+
+  distance(a, b) {
+    return a?.state && b?.state ? Math.hypot(a.state[0] - b.state[0], a.state[1] - b.state[1], a.state[2] - b.state[2]) : Infinity;
+  }
+
+  // Közös feladat: a sorszámból minden gép ugyanazt a feladatot rakja ki; aki elsőként ér a jó válaszhoz, szól.
+  solve(socket, player, n) {
+    if (n !== this.quiz.round) return this.send(socket, JSON.stringify({ t: "quiz", n: this.quiz.round, by: 0 }));
+    if (this.clock() - this.quiz.since < 3000) return;
+    this.quiz = { round: (this.quiz.round % 100000) + 1, since: this.clock() };
+    this.everyone({ t: "quiz", n: this.quiz.round, by: player.id });
+  }
+
+  // Fogócska: aki elindítja, ő a fogó; a közelben sétálók játszanak vele.
+  startTag(player) {
+    if (this.tag || !player.state) return;
+    const members = [...this.players.values()].filter((p) => p === player || (p.state && p.state[4] <= 1 && this.distance(p, player) < LIMITS.area)).map((p) => p.id);
+    if (members.length < 2) return this.everyone({ t: "tagalone", id: player.id });
+    this.tag = { it: player.id, since: this.clock(), members: new Set(members) };
+    this.tellTag(0);
+  }
+
+  touch(socket, player, to) {
+    const other = this.byId(to);
+    if (!this.tag) return this.send(socket, '{"t":"tag","it":0,"by":0,"members":[]}');
+    if (this.tag.it !== player.id || !this.tag.members.has(to) || this.clock() - this.tag.since < LIMITS.tagRest || this.distance(player, other) > LIMITS.tagReach) return;
+    this.tag.it = to;
+    this.tag.since = this.clock();
+    this.tellTag(player.id);
+  }
+
+  leaveTag(player) {
+    if (!this.tag?.members.delete(player.id)) return;
+    if (this.tag.members.size < 2) {
+      this.tag = null;
+      this.everyone({ t: "tag", it: 0, by: 0, members: [] });
+    } else {
+      if (this.tag.it === player.id) { this.tag.it = [...this.tag.members][0]; this.tag.since = this.clock(); }
+      this.tellTag(0);
+    }
+  }
+
+  tellTag(by) {
+    this.everyone({ t: "tag", it: this.tag.it, by, members: [...this.tag.members] });
+  }
+
+  everyone(message) {
+    this.others(null, message);
+  }
+
+  others(except, message) {
+    const text = JSON.stringify(message);
+    for (const socket of this.players.keys()) if (socket !== except) this.send(socket, text);
+  }
+}
