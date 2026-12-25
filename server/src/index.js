@@ -25,9 +25,9 @@ export class TownRoom extends DurableObject {
   webSocketMessage(socket, text) {
     this.town.message(socket, text);
     const saved = this.town.saved(socket);
-    // A hely csak ritkán kerül a mentett adatba: álló játékosnál, vagy belépéskor.
-    if (saved && (!socket.savedOnce || saved.state?.[5] === 0)) {
-      socket.savedOnce = true;
+    // A hely csak ritkán kerül a mentett adatba: belépéskor, álló játékosnál, vagy 20 másodpercenként.
+    if (saved && (!socket.savedAt || saved.state?.[5] === 0 || saved.seen - socket.savedAt > 20000)) {
+      socket.savedAt = saved.seen;
       socket.serializeAttachment(saved);
     }
   }

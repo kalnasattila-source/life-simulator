@@ -21,15 +21,16 @@ export class Town {
   }
 
   // Újraéledés alvás után: a kapcsolathoz mentett adatból.
+  // Azt is tudnia kell, ki mikor szólt utoljára, különben az itt felejtett kapcsolatok minden ébredéskor frissnek látszanának.
   restore(socket, saved) {
     if (!saved || !whole(saved.id, 1, 1e9)) return;
-    this.players.set(socket, { ...saved, dirty: false, count: 0, second: 0, seen: this.clock() });
+    this.players.set(socket, { ...saved, dirty: false, count: 0, second: 0, seen: number(saved.seen, 0, 1e15) ? saved.seen : this.clock() });
     this.nextId = Math.max(this.nextId, saved.id + 1);
   }
 
   saved(socket) {
     const p = this.players.get(socket);
-    return p && { id: p.id, name: p.name, character: p.character, outfit: p.outfit, state: p.state };
+    return p && { id: p.id, name: p.name, character: p.character, outfit: p.outfit, state: p.state, seen: p.seen };
   }
 
   get full() {
@@ -53,6 +54,7 @@ export class Town {
     else if (data.t === "tag") this.startTag(player);
     else if (data.t === "touch" && whole(data.to, 1, 1e9)) this.touch(socket, player, data.to);
     else if (data.t === "tagstop") this.leaveTag(player);
+    else if (data.t === "m") this.monster(socket, player, data.p);
     else if (data.t === "quiz") this.solve(socket, player, data.n);
   }
 
@@ -87,9 +89,18 @@ export class Town {
     return [p.id, p.name, p.character, p.outfit, p.state];
   }
 
+  isPlace(p) {
+    return Array.isArray(p) && p.length === 6 && number(p[0], -WORLD, WORLD) && number(p[1], -500, 1500) && number(p[2], -WORLD, WORLD) && number(p[3], -10, 10) && whole(p[4], 0, 9) && number(p[5], -5, 40);
+  }
+
+  // A játékos gépe által mozgatott szörny (net/monster_visit.gd): [x, y, z, irány, bömböl-e, sebesség], vagy null, ha eltűnt.
+  monster(socket, player, p) {
+    if (p === null || this.isPlace(p)) this.others(socket, { t: "m", id: player.id, p: p && p.map(round) });
+  }
+
   // [x, y, z, irány, mód, sebesség]
   move(player, p) {
-    if (!Array.isArray(p) || p.length !== 6 || !number(p[0], -WORLD, WORLD) || !number(p[1], -500, 1500) || !number(p[2], -WORLD, WORLD) || !number(p[3], -10, 10) || !whole(p[4], 0, 9) || !number(p[5], -5, 40)) return;
+    if (!this.isPlace(p)) return;
     player.state = p.map(round);
     player.dirty = true;
     this.timer ??= this.later(() => this.flush(), LIMITS.flushMs);
