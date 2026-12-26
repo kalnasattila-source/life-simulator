@@ -3,15 +3,21 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Life Simulator">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="description" content="Life Simulator: játékos tanulás kisiskolásoknak, böngészőben.">
 <title>Life Simulator</title>
 <link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
 <link rel="apple-touch-icon" href="index.apple-touch-icon.png"/>
 
 <style>
-html, body { margin: 0; height: 100%; overflow: hidden; background: #8fc6f5; font-family: system-ui, "Segoe UI", sans-serif; touch-action: none; -webkit-user-select: none; user-select: none; }
-#canvas { display: block; outline: none; }
-#cover { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; text-align: center; padding: 16px;
+html, body { margin: 0; height: 100%; overflow: hidden; background: #8fc6f5; font-family: system-ui, "Segoe UI", sans-serif; touch-action: none; overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+#edges { position: fixed; visibility: hidden; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+/* A motor a vászonra maga ír helyet (bal felső sarok): a kamera kivágása miatt ez az erősebb. */
+#canvas { display: block; outline: none; position: fixed !important; left: env(safe-area-inset-left, 0px) !important; top: env(safe-area-inset-top, 0px) !important; }
+#cover { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; text-align: center; padding: 16px max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
   background: linear-gradient(#6bb2f5, #d5efff 68%, #6cb65c 68%); color: #21478f; }
 h1 { font-size: clamp(38px, 9vw, 84px); margin: 0; text-shadow: 0 0 14px #fff, 0 0 6px #fff; }
 p { margin: 0; font-size: clamp(16px, 2.6vw, 22px); max-width: 34em; text-shadow: 0 0 8px #fff; }
@@ -20,15 +26,17 @@ button:hover, button:focus-visible { background: #37b566; }
 #bar { width: min(70vw, 460px); height: 26px; border-radius: 14px; background: #ffffffcc; overflow: hidden; display: none; }
 #fill { height: 100%; width: 0; background: #2f9e58; }
 #problem { color: #8a1c1c; font-weight: 600; display: none; }
-#turn { display: none; position: fixed; inset: 0; z-index: 2; background: #21478f; color: #fff; flex-direction: column; align-items: center; justify-content: center; gap: 20px; }
-#turn p { font-size: 30px; text-shadow: none; }
+#turn, #again { display: none; position: fixed; inset: 0; z-index: 2; background: #21478f; color: #fff; flex-direction: column; align-items: center; justify-content: center; gap: 20px; }
+#turn p, #again p { font-size: 30px; text-shadow: none; }
 @media (orientation: portrait) and (pointer: coarse) { #turn { display: flex; } }
 .small { font-size: clamp(13px, 1.9vw, 16px); }
 </style>
 </head>
 <body>
 <canvas id="canvas">A böngésződ nem támogatja a játékot.</canvas>
+<div id="edges"></div>
 <div id="turn"><p>📱 ↻</p><p>Fordítsd el a telefont!</p></div>
+<div id="again"><p>A telefon elvette a képet a játéktól.</p><button type="button">Folytatás</button></div>
 <div id="cover">
   <h1>Life Simulator</h1>
   <button id="start" type="button">Játék indítása</button>
@@ -36,13 +44,36 @@ button:hover, button:focus-visible { background: #37b566; }
   <p id="info" class="small">Az első indítás letölti a játékot, ez egy kis időbe telik.</p>
   <p id="problem" role="alert"></p>
 </div>
-<script src="index.js?v=0ebfa9e3"></script>
+<script src="index.js?v=2f4791ce"></script>
 <script>
 if (!window.WebGL2RenderingContext) window.WebGL2RenderingContext = function () {};  // régi böngészőben is eljussunk a magyarázó feliratig
-const CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":16864004,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
-const VERSION = "0ebfa9e3";
+const CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":16867764,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const VERSION = "2f4791ce";
 window.TOWN_SERVER = "wss://life-simulator-varos.kalnasattila.workers.dev/varos";  // a közös város kiszolgálója (project.godot: config/town_server)
 const THREADS = false;
+const PHONE = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && !matchMedia("(any-pointer: fine)").matches);
+// A telefon kamerája, lekerekített sarkai és alsó csíkja alá semmi se kerüljön: a játék csak az ezeken belüli, szabad
+// területet látja képernyőnek (a széle fekete marad), így egyetlen gomb vagy felirat sem lehet takarásban.
+const edges = getComputedStyle(document.getElementById("edges"));
+for (const [name, first, second] of [["innerWidth", "paddingLeft", "paddingRight"], ["innerHeight", "paddingTop", "paddingBottom"]]) {
+  const whole = Object.getOwnPropertyDescriptor(window, name) || Object.getOwnPropertyDescriptor(Window.prototype, name);
+  Object.defineProperty(window, name, { configurable: true, get: () => Math.round(whole.get.call(window) - parseFloat(edges[first]) - parseFloat(edges[second])) });
+}
+// Ha kevés a memória, a telefon figyelmeztetés nélkül újratölti az oldalt. A játék közben tett jelből tudjuk, hogy ez
+// történt: ilyenkor takarékosabb képpel indul, és a gyerek ott folytatja, ahol volt.
+const store = { get: (key) => { try { return localStorage.getItem(key); } catch (error) { return null; } }, set: (key, value) => { try { localStorage.setItem(key, value); } catch (error) { /* privát ablak */ } } };
+const broke = store.get("jatek_fut") === "igen";
+store.set("jatek_fut", "nem");
+// A takarékos fokozat három napig marad érvényben: "fokozat:mikor".
+let [THRIFT, since] = (store.get("jatek_takarek") || "0:0").split(":").map(Number);
+if (Date.now() - since > 3 * 86400000) THRIFT = 0;
+if (broke) { THRIFT = Math.min(2, THRIFT + 1); store.set("jatek_takarek", THRIFT + ":" + Date.now()); }
+window.resumeGame = broke;
+window.thriftLevel = THRIFT;
+let playing = false;
+function markRunning() { if (playing) store.set("jatek_fut", document.visibilityState === "visible" ? "igen" : "nem"); }
+document.addEventListener("visibilitychange", markRunning);
+window.addEventListener("pagehide", () => store.set("jatek_fut", "nem"));
 if (location.search === "?idomero") CONFIG.args = ["--", "--idomero"];
 const cover = document.getElementById("cover"), start = document.getElementById("start"), bar = document.getElementById("bar");
 const fill = document.getElementById("fill"), info = document.getElementById("info"), problem = document.getElementById("problem");
@@ -63,6 +94,20 @@ let scissor = false;
 GL.enable = function (what) { if (what === SCISSOR) scissor = true; glEnable.call(this, what); };
 GL.disable = function (what) { if (what === SCISSOR) scissor = false; glDisable.call(this, what); };
 GL.getParameter = function (what) { return what === SCISSOR ? scissor : glGet.call(this, what); };
+// Telefonon a tárgyak képei fele akkorák (leállás után negyed akkorák): a motor a kicsinyített változatokat is feltölti,
+// itt a legnagyobbat eldobjuk, és a következő lép a helyére. Így negyedannyi memória kell hozzájuk.
+if (PHONE) {
+  const shrink = THRIFT > 0 ? 2 : 1, glImage = GL.texImage2D, glBind = GL.bindTexture, big = new WeakMap(), TEX = 3553;
+  let bound = null;
+  GL.bindTexture = function (target, texture) { if (target === TEX) bound = texture; glBind.call(this, target, texture); };
+  GL.texImage2D = function (target, level, ...rest) {
+    if (target === TEX && bound && rest.length >= 7 && rest[6]) {
+      if (level === 0) { if (Math.min(rest[1], rest[2]) >= 512) big.set(bound, true); else big.delete(bound); }
+      else if (big.has(bound)) level = Math.max(0, level - shrink);
+    }
+    glImage.call(this, target, level, ...rest);
+  };
+}
 // Ahol két videokártya van, a gyorsabbat kérjük.
 const getContext = HTMLCanvasElement.prototype.getContext;
 HTMLCanvasElement.prototype.getContext = function (kind, options) {
@@ -70,7 +115,7 @@ HTMLCanvasElement.prototype.getContext = function (kind, options) {
 };
 // A rajzolt képpontok száma: a játék állítja a gép sebességéhez (lásd GraphicsSettings).
 const screenRatio = Object.getOwnPropertyDescriptor(Window.prototype, "devicePixelRatio") || Object.getOwnPropertyDescriptor(window, "devicePixelRatio");
-let pixelLimit = 1200000;
+let pixelLimit = PHONE ? 900000 : 1200000;
 window.setPixelLimit = (count) => { pixelLimit = count; };
 Object.defineProperty(window, "devicePixelRatio", { configurable: true, get: () =>
   Math.min(screenRatio.get.call(window), Math.sqrt(pixelLimit / Math.max(1, innerWidth * innerHeight))) });
@@ -97,8 +142,66 @@ window.fetch = async (what, options) => {
   });
   return new Response(whole.pipeThrough(new DecompressionStream("gzip")), { headers: { "Content-Type": name.endsWith("wasm") ? "application/wasm" : "application/octet-stream" } });
 };
+// Érintés: az iPhone nagy, egyre növekvő sorszámot ad az ujjaknak, a motor pedig több ujjnál összekeveri őket. Itt minden
+// ujj 0-tól számozott helyet kap, és külön eseményben érkezik; ha a telefon elnyelte egy ujj felemelését (például mert
+// előjött a saját menüje), a következő érintésnél pótoljuk.
+const canvas = document.getElementById("canvas"), touchHandlers = {}, fingers = new Map(), addCanvasEvent = canvas.addEventListener;
+function sendFinger(kind, finger) { if (touchHandlers[kind]) touchHandlers[kind]({ changedTouches: [finger], cancelable: false }); }
+function onTouch(event) {
+  if (event.cancelable) event.preventDefault();
+  if (event.type === "touchstart") {
+    const down = Array.from(event.touches, (touch) => touch.identifier);
+    for (const [id, finger] of [...fingers]) if (!down.includes(id)) { fingers.delete(id); sendFinger("touchend", finger); }
+  }
+  for (const touch of event.changedTouches) {
+    let finger = fingers.get(touch.identifier);
+    if (event.type === "touchstart") {
+      const used = Array.from(fingers.values(), (other) => other.identifier);
+      finger = { identifier: 0 };
+      while (used.includes(finger.identifier)) finger.identifier++;
+      fingers.set(touch.identifier, finger);
+    }
+    if (!finger) continue;
+    finger.clientX = touch.clientX;
+    finger.clientY = touch.clientY;
+    if (event.type === "touchend" || event.type === "touchcancel") fingers.delete(touch.identifier);
+    sendFinger(event.type, finger);
+  }
+}
+// Alkalmazásváltáskor, forgatáskor semmi ne maradjon lenyomva.
+function liftAll() { for (const finger of fingers.values()) sendFinger("touchend", finger); fingers.clear(); }
+document.addEventListener("visibilitychange", liftAll);
+window.addEventListener("orientationchange", liftAll);
+canvas.addEventListener = function (kind, handler, options) {
+  if (kind === "webglcontextlost") return;  // a motor angol hibaablaka helyett a lenti, magyar
+  if (!kind.startsWith("touch")) return addCanvasEvent.call(this, kind, handler, options);
+  touchHandlers[kind] = handler;
+  addCanvasEvent.call(this, kind, onTouch, { passive: false });
+};
+// A böngésző az ujj húzását egérmozgásként is jelentené, hibás elmozdulással: ezt a motor nem kapja meg.
+const addWindowEvent = window.addEventListener;
+window.addEventListener = function (kind, handler, options) {
+  const wanted = kind === "pointermove" ? (event) => { if (event.pointerType !== "touch") handler(event); } : handler;
+  return addWindowEvent.call(this, kind, wanted, options);
+};
+// Ha a telefon elveszi a képet a játéktól, egy koppintás után ugyanott folytatódik.
+addCanvasEvent.call(canvas, "webglcontextlost", (event) => {
+  event.preventDefault();
+  playing = false;
+  store.set("jatek_fut", "igen");
+  document.getElementById("again").style.display = "flex";
+});
+// A véletlen oldalra húzás (vissza a böngészőben) ne lépjen ki a játékból: csak a második visszalépés.
+function guardBack() {
+  history.pushState("jatek", "");
+  let last = 0;
+  window.addEventListener("popstate", () => { if (Date.now() - last < 2500) history.back(); else { last = Date.now(); history.pushState("jatek", ""); } });
+}
 const missing = Engine.getMissingFeatures({ threads: THREADS });
 if (missing.length || !window.DecompressionStream) { start.style.display = "none"; fail("Ez a böngésző nem tudja futtatni a játékot. Próbáld friss Chrome, Edge, Firefox vagy Safari böngészővel!"); }
+if (broke && !missing.length) { start.textContent = "Folytatás"; info.textContent = "Legutóbb váratlanul leállt a játék. Most takarékosabb képpel indul, és ott folytatod, ahol voltál."; }
+else if (PHONE && !navigator.standalone && /iPhone|iPad|iPod/i.test(navigator.userAgent)) info.textContent += " Tipp: a Megosztás gomb → Főképernyőhöz adás után teljes képernyőn játszható.";
+document.getElementById("again").addEventListener("click", () => location.reload());
 start.addEventListener("click", () => {
   start.style.display = "none";
   bar.style.display = "block";
@@ -107,7 +210,7 @@ start.addEventListener("click", () => {
   try { speechSynthesis.getVoices(); speechSynthesis.speak(new SpeechSynthesisUtterance(" ")); } catch (error) { /* beszéd nélkül is játszható */ }
   new Engine(CONFIG).startGame({
     onProgress: (now, total) => { if (total > 0) fill.style.width = Math.min(100, now / total * 100) + "%"; },
-  }).then(() => { cover.remove(); document.getElementById("canvas").focus(); }, (error) => { console.error(error); fail("Nem sikerült elindítani a játékot. Frissítsd az oldalt, és próbáld újra!"); });
+  }).then(() => { cover.remove(); document.body.style.background = "#000"; canvas.focus(); playing = true; markRunning(); if (PHONE) guardBack(); }, (error) => { console.error(error); fail("Nem sikerült elindítani a játékot. Frissítsd az oldalt, és próbáld újra!"); });
 });
 </script>
 </body>
