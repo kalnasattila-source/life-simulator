@@ -44,11 +44,11 @@ button:hover, button:focus-visible { background: #37b566; }
   <p id="info" class="small">Az első indítás letölti a játékot, ez egy kis időbe telik.</p>
   <p id="problem" role="alert"></p>
 </div>
-<script src="index.js?v=f1bb3fb8"></script>
+<script src="index.js?v=49e0e6e2"></script>
 <script>
 if (!window.WebGL2RenderingContext) window.WebGL2RenderingContext = function () {};  // régi böngészőben is eljussunk a magyarázó feliratig
-const CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":17016512,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
-const VERSION = "f1bb3fb8";
+const CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":17018276,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const VERSION = "49e0e6e2";
 window.TOWN_SERVER = "wss://life-simulator-varos.kalnasattila.workers.dev/varos";  // a közös város kiszolgálója (project.godot: config/town_server)
 const THREADS = false;
 const PHONE = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && !matchMedia("(any-pointer: fine)").matches);
@@ -75,6 +75,34 @@ function markRunning() { if (playing) store.set("jatek_fut", document.visibility
 document.addEventListener("visibilitychange", markRunning);
 window.addEventListener("pagehide", () => store.set("jatek_fut", "nem"));
 if (location.search === "?idomero") CONFIG.args = ["--", "--idomero"];
+// Videófelvétel (felvetel.js): csak számítógépen, és csak ott töltődik be, ahol a játék beállításaiban bekapcsolták.
+window.canRecord = !PHONE && !!(window.showDirectoryPicker && window.MediaRecorder && window.AudioNode && navigator.mediaDevices);
+window.gameSound = new Set();  // a hangszóróra kötött hangok: ezeket veszi fel
+if (window.canRecord) {
+  const connectSound = AudioNode.prototype.connect;
+  AudioNode.prototype.connect = function (to, ...rest) {
+    if (to instanceof AudioDestinationNode && this.context instanceof AudioContext) window.gameSound.add(this);
+    return connectSound.call(this, to, ...rest);
+  };
+}
+window.isRecorderOn = () => window.canRecord && store.get("felvetel") === "be";
+function loadRecorder() {
+  if (!window.recorderLoad) window.recorderLoad = new Promise((done, failed) => {
+    const script = document.createElement("script");
+    script.src = "felvetel.js?v=" + VERSION;
+    script.onload = done;
+    script.onerror = failed;
+    document.head.append(script);
+  });
+  return window.recorderLoad;
+}
+window.setRecorder = async (on) => {
+  store.set("felvetel", on ? "be" : "ki");
+  if (!on && !window.recorder) return;
+  await loadRecorder();
+  await window.recorder.show(on);
+  if (on) window.recorder.openSetup();
+};
 const cover = document.getElementById("cover"), start = document.getElementById("start"), bar = document.getElementById("bar");
 const fill = document.getElementById("fill"), info = document.getElementById("info"), problem = document.getElementById("problem");
 function fail(text) { problem.textContent = text; problem.style.display = "block"; bar.style.display = "none"; info.style.display = "none"; }
@@ -206,11 +234,12 @@ start.addEventListener("click", () => {
   start.style.display = "none";
   bar.style.display = "block";
   info.textContent = "Töltődik a játék…";
+  if (window.isRecorderOn()) loadRecorder().then(() => window.recorder.prepare());
   // Az első beszédnek kattintásból kell indulnia, különben a böngésző némán hagyja.
   try { speechSynthesis.getVoices(); speechSynthesis.speak(new SpeechSynthesisUtterance(" ")); } catch (error) { /* beszéd nélkül is játszható */ }
   new Engine(CONFIG).startGame({
     onProgress: (now, total) => { if (total > 0) fill.style.width = Math.min(100, now / total * 100) + "%"; },
-  }).then(() => { cover.remove(); document.body.style.background = "#000"; canvas.focus(); playing = true; markRunning(); if (PHONE) guardBack(); }, (error) => { console.error(error); fail("Nem sikerült elindítani a játékot. Frissítsd az oldalt, és próbáld újra!"); });
+  }).then(() => { cover.remove(); document.body.style.background = "#000"; canvas.focus(); playing = true; markRunning(); if (PHONE) guardBack(); if (window.isRecorderOn()) loadRecorder().then(() => window.recorder.show(true)); }, (error) => { console.error(error); fail("Nem sikerült elindítani a játékot. Frissítsd az oldalt, és próbáld újra!"); });
 });
 </script>
 </body>
