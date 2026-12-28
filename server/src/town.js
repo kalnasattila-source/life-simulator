@@ -1,7 +1,7 @@
 // Egy közös város: ki van bent, ki merre jár, és a közös játékok állása. Nem függ a Cloudflare-től, így böngészőben is
 // tesztelhető (server/dev). Biztonság: szabad szöveget soha nem továbbít, csak számokat és listából választott azonosítókat.
 
-export const LIMITS = { players: 24, message: 300, perSecond: 14, flushMs: 170, tagReach: 5, tagRest: 2500, area: 60, silentMs: 70000 };
+export const LIMITS = { players: 24, message: 300, perSecond: 14, flushMs: 170, tagReach: 5, tagRest: 2500, area: 60, silentMs: 70000, ghostMs: 3000, race: 40 };
 const WORLD = 8000;
 const LOOKS = /^[a-z0-9_]{1,20}$/;
 
@@ -24,13 +24,13 @@ export class Town {
   // Azt is tudnia kell, ki mikor szólt utoljára, különben az itt felejtett kapcsolatok minden ébredéskor frissnek látszanának.
   restore(socket, saved) {
     if (!saved || !whole(saved.id, 1, 1e9)) return;
-    this.players.set(socket, { ...saved, dirty: false, count: 0, second: 0, seen: number(saved.seen, 0, 1e15) ? saved.seen : this.clock() });
+    this.players.set(socket, { seat: -1, ...saved, dirty: false, count: 0, second: 0, seen: number(saved.seen, 0, 1e15) ? saved.seen : this.clock() });
     this.nextId = Math.max(this.nextId, saved.id + 1);
   }
 
   saved(socket) {
     const p = this.players.get(socket);
-    return p && { id: p.id, name: p.name, character: p.character, outfit: p.outfit, state: p.state, seen: p.seen };
+    return p && { id: p.id, name: p.name, character: p.character, outfit: p.outfit, state: p.state, seat: p.seat, seen: p.seen };
   }
 
   get full() {
@@ -45,6 +45,8 @@ export class Town {
     const player = this.players.get(socket);
     if (!player) return data.t === "hello" ? this.join(socket, data) : this.close(socket, 1008, "koszonj");
     player.seen = this.clock();
+    // A verseny közbeni sok üzenet nem változtat azon, amit alvás előtt el kell menteni.
+    player.fresh = data.t !== "r";
     const second = Math.floor(this.clock() / 1000);
     if (player.second !== second) { player.second = second; player.count = 0; }
     if (++player.count > LIMITS.perSecond) return player.count > LIMITS.perSecond * 6 ? this.close(socket, 1008, "tul sok") : undefined;
@@ -56,6 +58,8 @@ export class Town {
     else if (data.t === "tagstop") this.leaveTag(player);
     else if (data.t === "m") this.monster(socket, player, data.p);
     else if (data.t === "quiz") this.solve(socket, player, data.n);
+    else if (data.t === "seat" && whole(data.n, -1, 1)) this.sit(socket, player, data.n);
+    else if (data.t === "r") this.race(player, data);
   }
 
   join(socket, data) {
@@ -63,8 +67,8 @@ export class Town {
     if (this.full) { this.send(socket, '{"t":"full"}'); return this.close(socket, 4001, "tele"); }
     if (!Array.isArray(data.name) || data.name.length !== 2 || !data.name.every((part) => whole(part, 0, 99)) || !LOOKS.test(data.character) || !LOOKS.test(data.outfit))
       return this.close(socket, 1008, "hibas");
-    const player = { id: this.nextId++, name: [data.name[0], data.name[1]], character: data.character, outfit: data.outfit, state: null, dirty: false, count: 0, second: 0, seen: this.clock() };
-    this.send(socket, JSON.stringify({ t: "welcome", id: player.id, players: [...this.players.values()].map((p) => this.card(p)), tag: this.tag ? { it: this.tag.it, members: [...this.tag.members] } : null, quiz: this.quiz.round }));
+    const player = { id: this.nextId++, name: [data.name[0], data.name[1]], character: data.character, outfit: data.outfit, state: null, seat: -1, fresh: true, dirty: false, count: 0, second: 0, seen: this.clock() };
+    this.send(socket, JSON.stringify({ t: "welcome", id: player.id, players: [...this.players.values()].map((p) => this.card(p)), tag: this.tag ? { it: this.tag.it, members: [...this.tag.members] } : null, quiz: this.quiz.round, seats: this.seats() }));
     this.players.set(socket, player);
     this.others(socket, { t: "join", p: this.card(player) });
   }
@@ -76,6 +80,7 @@ export class Town {
     this.players.delete(socket);
     this.everyone({ t: "leave", id: player.id });
     this.leaveTag(player);
+    if (player.seat >= 0) this.everyone({ t: "seats", s: this.seats() });
   }
 
   // Akinek elaludt a telefonja, ne álljon ott szoborként.
@@ -138,6 +143,31 @@ export class Town {
     if (this.clock() - this.quiz.since < 3000) return;
     this.quiz = { round: (this.quiz.round % 100000) + 1, since: this.clock() };
     this.everyone({ t: "quiz", n: this.quiz.round, by: player.id });
+  }
+
+  // A nappali két gamerszéke: ki ül bennük (0: senki).
+  seats() {
+    return [0, 1].map((n) => [...this.players.values()].find((p) => p.seat === n)?.id ?? 0);
+  }
+
+  // Beülés (0 vagy 1) vagy felállás (-1). Foglalt székbe nem lehet; ilyenkor csak a kérő kap választ.
+  sit(socket, player, n) {
+    const there = n < 0 ? null : [...this.players.values()].find((p) => p.seat === n && p !== player);
+    if (there) {
+      // Szakadás után az újracsatlakozó gyerek a saját, elnémult kapcsolatától visszakapja a székét.
+      const same = there.name.join() === player.name.join() && there.character === player.character && this.clock() - there.seen > LIMITS.ghostMs;
+      if (!same) return this.send(socket, JSON.stringify({ t: "seats", s: this.seats() }));
+      there.seat = -1;
+    }
+    player.seat = n;
+    this.everyone({ t: "seats", s: this.seats() });
+  }
+
+  // A verseny üzenetei csak a másik székben ülőhöz mennek: egy fajta (0-9) és számok, semmi más.
+  race(player, data) {
+    if (player.seat < 0 || !whole(data.k, 0, 9) || !Array.isArray(data.p) || data.p.length > LIMITS.race || !data.p.every((value) => number(value, -1e6, 1e6))) return;
+    for (const [socket, p] of this.players)
+      if (p.seat === 1 - player.seat) return this.send(socket, JSON.stringify({ t: "r", id: player.id, k: data.k, p: data.p.map(round) }));
   }
 
   // Fogócska: aki elindítja, ő a fogó; a közelben sétálók játszanak vele.
