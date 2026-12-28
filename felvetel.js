@@ -38,11 +38,6 @@ button.innerHTML = "<i></i><span></span><div class='level'><b></b></div>";
 note.id = "recNote"; note.setAttribute("role", "status");
 const label = button.querySelector("span"), meter = button.querySelector(".level"), bar = meter.firstChild;
 
-// Teljes képernyőn a motor csak a vásznat mutatná, és a gomb eltűnne: az egész oldal kerül teljes képernyőre.
-const realFull = Object.getOwnPropertyDescriptor(Document.prototype, "fullscreenElement");
-canvas.requestFullscreen = (options) => document.documentElement.requestFullscreen(options);
-Object.defineProperty(document, "fullscreenElement", { configurable: true, get: () => { const now = realFull.get.call(document); return now === document.documentElement ? canvas : now; } });
-
 // --- A kiválasztott mappa megjegyzése (mappát csak az IndexedDB tud tárolni) ---
 function base(mode, work) {
   return new Promise((done, failed) => {

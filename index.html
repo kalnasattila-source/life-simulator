@@ -44,11 +44,11 @@ button:hover, button:focus-visible { background: #37b566; }
   <p id="info" class="small">Az első indítás letölti a játékot, ez egy kis időbe telik.</p>
   <p id="problem" role="alert"></p>
 </div>
-<script src="index.js?v=67f867bd"></script>
+<script src="index.js?v=c02f4b6e"></script>
 <script>
 if (!window.WebGL2RenderingContext) window.WebGL2RenderingContext = function () {};  // régi böngészőben is eljussunk a magyarázó feliratig
-const CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":17040332,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
-const VERSION = "67f867bd";
+const CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":17068684,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const VERSION = "c02f4b6e";
 window.TOWN_SERVER = "wss://life-simulator-varos.kalnasattila.workers.dev/varos";  // a közös város kiszolgálója (project.godot: config/town_server)
 const THREADS = false;
 const PHONE = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && !matchMedia("(any-pointer: fine)").matches);
@@ -68,7 +68,10 @@ store.set("jatek_fut", "nem");
 let [THRIFT, since] = (store.get("jatek_takarek") || "0:0").split(":").map(Number);
 if (Date.now() - since > 3 * 86400000) THRIFT = 0;
 if (broke) { THRIFT = Math.min(2, THRIFT + 1); store.set("jatek_takarek", THRIFT + ":" + Date.now()); }
-window.resumeGame = broke;
+// A gamerterem Űrfutamából (telefonon külön oldal) ugyanoda tér vissza, ahol leült a gép elé.
+const back = !broke && store.get("jatek_vissza") === "igen";
+store.set("jatek_vissza", "nem");
+window.resumeGame = broke || back;
 window.thriftLevel = THRIFT;
 let playing = false;
 function markRunning() { if (playing) store.set("jatek_fut", document.visibilityState === "visible" ? "igen" : "nem"); }
@@ -174,6 +177,13 @@ window.fetch = async (what, options) => {
 // ujj 0-tól számozott helyet kap, és külön eseményben érkezik; ha a telefon elnyelte egy ujj felemelését (például mert
 // előjött a saját menüje), a következő érintésnél pótoljuk.
 const canvas = document.getElementById("canvas"), touchHandlers = {}, fingers = new Map(), addCanvasEvent = canvas.addEventListener;
+// Teljes képernyőn a motor csak a vásznat mutatná: az egész oldal kerül oda, hogy a gamerterem játékai és a felvétel
+// gombja is látszódjon.
+if (document.documentElement.requestFullscreen) {
+  const realFull = Object.getOwnPropertyDescriptor(Document.prototype, "fullscreenElement");
+  canvas.requestFullscreen = (options) => document.documentElement.requestFullscreen(options);
+  Object.defineProperty(document, "fullscreenElement", { configurable: true, get: () => { const now = realFull.get.call(document); return now === document.documentElement ? canvas : now; } });
+}
 function sendFinger(kind, finger) { if (touchHandlers[kind]) touchHandlers[kind]({ changedTouches: [finger], cancelable: false }); }
 function onTouch(event) {
   if (event.cancelable) event.preventDefault();
@@ -228,6 +238,7 @@ function guardBack() {
 const missing = Engine.getMissingFeatures({ threads: THREADS });
 if (missing.length || !window.DecompressionStream) { start.style.display = "none"; fail("Ez a böngésző nem tudja futtatni a játékot. Próbáld friss Chrome, Edge, Firefox vagy Safari böngészővel!"); }
 if (broke && !missing.length) { start.textContent = "Folytatás"; info.textContent = "Legutóbb váratlanul leállt a játék. Most takarékosabb képpel indul, és ott folytatod, ahol voltál."; }
+else if (back && !missing.length) { start.textContent = "Folytatás"; info.textContent = "Üdv újra! Ott folytatod a városban, ahol voltál."; }
 else if (PHONE && !navigator.standalone && /iPhone|iPad|iPod/i.test(navigator.userAgent)) info.textContent += " Tipp: a Megosztás gomb → Főképernyőhöz adás után teljes képernyőn játszható.";
 document.getElementById("again").addEventListener("click", () => location.reload());
 start.addEventListener("click", () => {
@@ -242,6 +253,7 @@ start.addEventListener("click", () => {
   }).then(() => { cover.remove(); document.body.style.background = "#000"; canvas.focus(); playing = true; markRunning(); if (PHONE) guardBack(); if (window.isRecorderOn()) loadRecorder().then(() => window.recorder.show(true)); }, (error) => { console.error(error); fail("Nem sikerült elindítani a játékot. Frissítsd az oldalt, és próbáld újra!"); });
 });
 </script>
+<script src="gamerterem.js?v=c02f4b6e"></script>
 </body>
 </html>
 
