@@ -58,7 +58,7 @@ export class Town {
     else if (data.t === "tagstop") this.leaveTag(player);
     else if (data.t === "m") this.monster(socket, player, data.p);
     else if (data.t === "quiz") this.solve(socket, player, data.n);
-    else if (data.t === "seat" && whole(data.n, -1, 1)) this.sit(socket, player, data.n);
+    else if (data.t === "seat" && whole(data.n, -1, 3)) this.sit(socket, player, data.n);
     else if (data.t === "r") this.race(player, data);
   }
 
@@ -145,12 +145,14 @@ export class Town {
     this.everyone({ t: "quiz", n: this.quiz.round, by: player.id });
   }
 
-  // A nappali két gamerszéke: ki ül bennük (0: senki).
+  // Ki ül a gamerszékekben (0: senki): 0-1 a nappaliban, 2-3 a gamerteremben. Az utóbbi kettő csak akkor megy el, ha
+  // valaki ott ül: a 0.75-ös játék még csak két számot ért meg.
   seats() {
-    return [0, 1].map((n) => [...this.players.values()].find((p) => p.seat === n)?.id ?? 0);
+    const all = [0, 1, 2, 3].map((n) => [...this.players.values()].find((p) => p.seat === n)?.id ?? 0);
+    return all[2] || all[3] ? all : all.slice(0, 2);
   }
 
-  // Beülés (0 vagy 1) vagy felállás (-1). Foglalt székbe nem lehet; ilyenkor csak a kérő kap választ.
+  // Beülés (0-3) vagy felállás (-1). Foglalt székbe nem lehet; ilyenkor csak a kérő kap választ.
   sit(socket, player, n) {
     const there = n < 0 ? null : [...this.players.values()].find((p) => p.seat === n && p !== player);
     if (there) {
@@ -163,11 +165,11 @@ export class Town {
     this.everyone({ t: "seats", s: this.seats() });
   }
 
-  // A verseny üzenetei csak a másik székben ülőhöz mennek: egy fajta (0-9) és számok, semmi más.
+  // A verseny üzenetei csak a szomszéd székben ülőhöz mennek: egy fajta (0-9) és számok, semmi más.
   race(player, data) {
     if (player.seat < 0 || !whole(data.k, 0, 9) || !Array.isArray(data.p) || data.p.length > LIMITS.race || !data.p.every((value) => number(value, -1e6, 1e6))) return;
     for (const [socket, p] of this.players)
-      if (p.seat === 1 - player.seat) return this.send(socket, JSON.stringify({ t: "r", id: player.id, k: data.k, p: data.p.map(round) }));
+      if (p.seat === (player.seat ^ 1)) return this.send(socket, JSON.stringify({ t: "r", id: player.id, k: data.k, p: data.p.map(round) }));
   }
 
   // Fogócska: aki elindítja, ő a fogó; a közelben sétálók játszanak vele.
