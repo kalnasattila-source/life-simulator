@@ -19,4 +19,4 @@ Csak a `wrangler.jsonc` `ORIGINS` sorában felsorolt oldalakról lehet belépni.
 
 - `src/town.js` – egy város szabályai (belépés, helyzetek, fogócska, közös feladat, korlátok); keretrendszer nélkül is futtatható.
 - `src/index.js` – a Cloudflare-es burok: városonként egy Durable Object, alvó WebSocket-kapcsolatokkal.
-- `dev/` – helyi próba telepítés nélkül (Python és Chrome kell): `python server/dev/varos.py teszt`.
+- `dev/` – helyi próba telepítés nélkül (Python és Chrome kell): `python server/dev/varos.py teszt`. A telepített kiszolgáló próbája: `python server/dev/eles.py <név>.workers.dev`.

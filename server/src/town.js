@@ -3,6 +3,8 @@
 
 export const LIMITS = { players: 24, message: 300, perSecond: 14, flushMs: 170, tagReach: 5, tagRest: 2500, area: 60, silentMs: 70000, ghostMs: 3000, race: 40 };
 const WORLD = 8000;
+// Gamerszékek: 0-1 a nappaliban (csak a 0.77-ig kiadott játékban), 2-7 a gamerteremben.
+const SEATS = 8, HALL = 2;
 const LOOKS = /^[a-z0-9_]{1,20}$/;
 
 const number = (value, low, high) => typeof value === "number" && Number.isFinite(value) && value >= low && value <= high;
@@ -58,7 +60,7 @@ export class Town {
     else if (data.t === "tagstop") this.leaveTag(player);
     else if (data.t === "m") this.monster(socket, player, data.p);
     else if (data.t === "quiz") this.solve(socket, player, data.n);
-    else if (data.t === "seat" && whole(data.n, -1, 3)) this.sit(socket, player, data.n);
+    else if (data.t === "seat" && whole(data.n, -1, SEATS - 1)) this.sit(socket, player, data.n);
     else if (data.t === "r") this.race(player, data);
   }
 
@@ -145,14 +147,15 @@ export class Town {
     this.everyone({ t: "quiz", n: this.quiz.round, by: player.id });
   }
 
-  // Ki ül a gamerszékekben (0: senki): 0-1 a nappaliban, 2-3 a gamerteremben. Az utóbbi kettő csak akkor megy el, ha
-  // valaki ott ül: a 0.75-ös játék még csak két számot ért meg.
+  // Ki ül a gamerszékekben (0: senki). Csak annyi szám megy el, amennyi kell (2, 4 vagy 8): a régebbi játékok
+  // kettőt, illetve négyet értenek meg.
   seats() {
-    const all = [0, 1, 2, 3].map((n) => [...this.players.values()].find((p) => p.seat === n)?.id ?? 0);
-    return all[2] || all[3] ? all : all.slice(0, 2);
+    const all = Array(SEATS).fill(0);
+    for (const p of this.players.values()) if (p.seat >= 0) all[p.seat] = p.id;
+    return all.slice(0, all.slice(4).some(Boolean) ? SEATS : all[2] || all[3] ? 4 : 2);
   }
 
-  // Beülés (0-3) vagy felállás (-1). Foglalt székbe nem lehet; ilyenkor csak a kérő kap választ.
+  // Beülés (0-7) vagy felállás (-1). Foglalt székbe nem lehet; ilyenkor csak a kérő kap választ.
   sit(socket, player, n) {
     const there = n < 0 ? null : [...this.players.values()].find((p) => p.seat === n && p !== player);
     if (there) {
@@ -165,11 +168,12 @@ export class Town {
     this.everyone({ t: "seats", s: this.seats() });
   }
 
-  // A verseny üzenetei csak a szomszéd székben ülőhöz mennek: egy fajta (0-9) és számok, semmi más.
+  // A verseny üzenetei csak az ugyanott ülőkhöz mennek: egy fajta (0-9) és számok, semmi más.
   race(player, data) {
     if (player.seat < 0 || !whole(data.k, 0, 9) || !Array.isArray(data.p) || data.p.length > LIMITS.race || !data.p.every((value) => number(value, -1e6, 1e6))) return;
+    const text = JSON.stringify({ t: "r", id: player.id, k: data.k, p: data.p.map(round) });
     for (const [socket, p] of this.players)
-      if (p.seat === (player.seat ^ 1)) return this.send(socket, JSON.stringify({ t: "r", id: player.id, k: data.k, p: data.p.map(round) }));
+      if (p !== player && p.seat >= 0 && (p.seat >= HALL) === (player.seat >= HALL)) this.send(socket, text);
   }
 
   // Fogócska: aki elindítja, ő a fogó; a közelben sétálók játszanak vele.
