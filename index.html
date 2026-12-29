@@ -44,11 +44,11 @@ button:hover, button:focus-visible { background: #37b566; }
   <p id="info" class="small">Az első indítás letölti a játékot, ez egy kis időbe telik.</p>
   <p id="problem" role="alert"></p>
 </div>
-<script src="index.js?v=72d47c05"></script>
+<script src="index.js?v=ddaf1c6b"></script>
 <script>
 if (!window.WebGL2RenderingContext) window.WebGL2RenderingContext = function () {};  // régi böngészőben is eljussunk a magyarázó feliratig
-const CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":17068492,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
-const VERSION = "72d47c05";
+const CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":17077932,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const VERSION = "ddaf1c6b";
 window.TOWN_SERVER = "wss://life-simulator-varos.kalnasattila.workers.dev/varos";  // a közös város kiszolgálója (project.godot: config/town_server)
 const THREADS = false;
 const PHONE = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && !matchMedia("(any-pointer: fine)").matches);
@@ -266,7 +266,7 @@ if (!PHONE && navigator.serviceWorker) navigator.serviceWorker.register("elkulon
   if (!window.crossOriginIsolated && !window.resumeGame && !sessionStorage.getItem("elkulonit") && start.style.display !== "none") window.shelterPage();
 }).catch((error) => console.warn(error));
 </script>
-<script src="gamerterem.js?v=72d47c05"></script>
+<script src="gamerterem.js?v=ddaf1c6b"></script>
 </body>
 </html>
 
