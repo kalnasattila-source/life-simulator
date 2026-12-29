@@ -44,11 +44,11 @@ button:hover, button:focus-visible { background: #37b566; }
   <p id="info" class="small">Az első indítás letölti a játékot, ez egy kis időbe telik.</p>
   <p id="problem" role="alert"></p>
 </div>
-<script src="index.js?v=c02f4b6e"></script>
+<script src="index.js?v=72d47c05"></script>
 <script>
 if (!window.WebGL2RenderingContext) window.WebGL2RenderingContext = function () {};  // régi böngészőben is eljussunk a magyarázó feliratig
-const CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":17068684,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
-const VERSION = "c02f4b6e";
+const CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":17068492,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const VERSION = "72d47c05";
 window.TOWN_SERVER = "wss://life-simulator-varos.kalnasattila.workers.dev/varos";  // a közös város kiszolgálója (project.godot: config/town_server)
 const THREADS = false;
 const PHONE = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && !matchMedia("(any-pointer: fine)").matches);
@@ -253,7 +253,20 @@ start.addEventListener("click", () => {
   }).then(() => { cover.remove(); document.body.style.background = "#000"; canvas.focus(); playing = true; markRunning(); if (PHONE) guardBack(); if (window.isRecorderOn()) loadRecorder().then(() => window.recorder.show(true)); }, (error) => { console.error(error); fail("Nem sikerült elindítani a játékot. Frissítsd az oldalt, és próbáld újra!"); });
 });
 </script>
-<script src="gamerterem.js?v=c02f4b6e"></script>
+<script>
+// A gamerterem két nagy játéka csak "elkülönített" oldalon tud futni: számítógépen egy kis segéd (elkulonito.js) állítja be.
+// Az első látogatáskor ehhez egyszer újratöltjük az oldalt, de csak amíg a gyerek el nem indította a játékot.
+window.shelterPage = async () => {
+  sessionStorage.setItem("elkulonit", "igen");
+  try { await navigator.serviceWorker.register("elkulonito.js"); await navigator.serviceWorker.ready; } catch (error) { console.warn(error); }
+  location.reload();
+};
+if (window.crossOriginIsolated) sessionStorage.removeItem("elkulonit");
+if (!PHONE && navigator.serviceWorker) navigator.serviceWorker.register("elkulonito.js").then(() => navigator.serviceWorker.ready).then(() => {
+  if (!window.crossOriginIsolated && !window.resumeGame && !sessionStorage.getItem("elkulonit") && start.style.display !== "none") window.shelterPage();
+}).catch((error) => console.warn(error));
+</script>
+<script src="gamerterem.js?v=72d47c05"></script>
 </body>
 </html>
 

@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- A játék csak a saját fájljait éri el: internetes futam, bővítmény, külső oldal nincs. -->
+<meta http-equiv="Content-Security-Policy" content="connect-src 'self' blob: data:">
+<title>SuperTuxKart – Life Simulator gamerterem</title>
+<!-- A SuperTuxKart (https://supertuxkart.net, GPL-3.0) böngészős változata: https://github.com/ading2210/stk-code, wasm ág.
+     A játék változatlan, csak ez a betöltő oldal készült a gamerteremhez. Részletek: LICENC.txt -->
+</head>
+<body>
+<canvas id="canvas" tabindex="0" oncontextmenu="event.preventDefault()"></canvas>
+<script src="../nagyjatek.js?v=72d47c05"></script>
+<script src="csomag.js?v=72d47c05"></script>
+<script>
+"use strict";
+const HOME = "/home", CONFIG_DIR = HOME + "/web_user/.config/supertuxkart/config-0.10";
+nagyJatek.show("🏁", "SuperTuxKart", "Irányítás: a <b>W, A, S, D</b> vagy a <b>nyilak</b>, a <b>szóköz</b> lövi ki a tárgyat, az <b>N</b> a turbó, a <b>V</b> a csúszás.");
+let mount = null, saving = null;
+// A játék is ezt hívja, amikor elmenti a beállításait és az eredményeit.
+function sync(fill) {
+  if (saving) return saving;
+  saving = new Promise((done) => mount.type.syncfs(mount, fill, (error) => { if (error) console.error(error); saving = null; done(); }));
+  return saving;
+}
+window.sync_idbfs = () => { if (mount) sync(false); };
+nagyJatek.save = () => mount ? sync(false) : null;
+
+// A játék adatai egy tar fájlban vannak: 512 bájtos fejléc, utána a tartalom.
+function unpack(tar) {
+  const text = new TextDecoder(), read = (at, length) => { const bytes = tar.subarray(at, at + length), end = bytes.indexOf(0); return text.decode(end < 0 ? bytes : bytes.subarray(0, end)); };
+  let long = "";
+  for (let at = 0; at + 512 <= tar.length && tar[at];) {
+    const size = parseInt(read(at + 124, 12).trim() || "0", 8), kind = String.fromCharCode(tar[at + 156] || 48), prefix = read(at + 345, 155);
+    let name = long || (read(at + 257, 5) === "ustar" && prefix ? prefix + "/" : "") + read(at, 100);
+    const content = tar.subarray(at + 512, at + 512 + size);
+    at += 512 + Math.ceil(size / 512) * 512;
+    long = "";
+    if (kind === "L") { long = text.decode(content).replace(/\0+$/, ""); continue; }
+    if (kind === "x") { const found = /\d+ path=(.*)\n/.exec(text.decode(content)); if (found) long = found[1]; continue; }
+    const path = "/data/" + name.replace(/^\.?\/+/, "").replace(/\/$/, "");
+    if (path === "/data/." || path === "/data/") continue;
+    if (kind === "5") FS.mkdirTree(path);
+    else if (kind === "0") FS.writeFile(path, content, { canOwn: true });
+  }
+}
+// Két billentyűkiosztás él egyszerre: a játék eredetije (nyilak) és a W, A, S, D. Egyedül bármelyikkel lehet vezetni, osztott
+// képernyőn ketten is ülhetnek egy billentyűzethez. A számok a billentyűk kódjai; a menüben mindkettő a nyilakkal lép.
+const KEYS = [
+  { accel: 38, brake: 40, steerLeft: 37, steerRight: 39, fire: 32, nitro: 78, drift: 86, rescue: 8, lookBack: 66 },
+  { accel: 87, brake: 83, steerLeft: 65, steerRight: 68, fire: 81, nitro: 69, drift: 67, rescue: 82, lookBack: 70 },
+];
+const MENU_KEYS = { pauserace: 27, menuUp: 38, menuDown: 40, menuLeft: 37, menuRight: 39, menuSelect: 13, menuCancel: 27 };
+// enable_internet 2: nem csatlakozik; unlock_everything 1: minden pálya és figura elérhető; difficulty 0: könnyű.
+const FIRST_FILES = {
+  "config.xml": `<?xml version="1.0"?>
+<stkconfig version="8">
+    <RaceSetup numlaps="3" difficulty="0" />
+    <enable_internet value="2" />
+    <language value="hu" />
+    <unlock_everything value="1" />
+</stkconfig>
+`,
+  "players.xml": `<?xml version="1.0"?>
+<players version="1">
+    <current player="J&#xE1;t&#xE9;kos"/>
+    <player name="J&#xE1;t&#xE9;kos" guest="false" use-frequency="1" icon-filename="1.png" unique-id="1" saved-session="false" saved-user="0" saved-token=""
+            last-online-name="" last-was-online="false" remember-password="false" default-kart-color="0">
+    </player>
+</players>
+`,
+  "input.xml": '<input version="1">\n' + KEYS.map((keys) => '<keyboard enabled="true" configName="">\n' +
+    Object.entries({ ...keys, ...MENU_KEYS }).map(([name, id]) => `<action name="${name}" event="1" id="${id}" />\n`).join("") + "</keyboard>\n").join("") + "</input>\n",
+};
+// Első indulás: magyar nyelv, internet nélkül, kész játékossal, hogy ne kelljen kérdésekre válaszolni.
+function prepareHome() {
+  FS.mkdirTree(CONFIG_DIR);
+  for (const [name, content] of Object.entries(FIRST_FILES)) {
+    const path = CONFIG_DIR + "/" + name;
+    if (!FS.analyzePath(path).exists) FS.writeFile(path, content);
+  }
+}
+(async () => {
+  await nagyJatek.ready();
+  const files = await nagyJatek.load(GAME_FILES);
+  nagyJatek.say("Mindjárt indul…", 0.95);
+  window.Module = {
+    canvas: document.getElementById("canvas"),
+    wasmBinary: files.program,
+    preRun: [() => {
+      FS.mkdirTree("/data");
+      unpack(files.adat);
+      files.adat = files.program = Module.wasmBinary = null;
+      FS.mkdirTree(HOME);
+      mount = FS.mount(IDBFS, {}, HOME).mount;
+      addRunDependency("mentes");
+      sync(true).then(() => { prepareHome(); removeRunDependency("mentes"); });
+    }],
+    postRun: [() => { nagyJatek.started(); sync(false); }],
+    print: (text) => console.log(text),
+    printErr: (text) => console.warn(text),
+    quit: (code, reason) => { nagyJatek.leave(); throw reason; },
+    onAbort: (what) => nagyJatek.fail(new Error("leállt: " + what)),
+  };
+  const script = document.createElement("script");
+  script.src = "supertuxkart.js?v=72d47c05";
+  script.onerror = () => nagyJatek.fail(new Error("supertuxkart.js"));
+  document.body.append(script);
+})().catch(nagyJatek.fail);
+</script>
+</body>
+</html>

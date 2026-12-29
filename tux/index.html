@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- A játék csak a saját fájljait éri el: internetes futam, bővítmény, külső oldal nincs. -->
+<meta http-equiv="Content-Security-Policy" content="connect-src 'self' blob: data:">
+<title>SuperTux – Life Simulator gamerterem</title>
+<!-- A SuperTux 0.6.3 (https://www.supertux.org, GPL-3.0, adatok: CC BY-SA 4.0) böngészős változata.
+     A játék változatlan, csak ez a betöltő oldal készült a gamerteremhez (az eredeti indítóoldal alapján). Részletek: LICENC.txt -->
+</head>
+<body>
+<canvas id="canvas" tabindex="0" oncontextmenu="event.preventDefault()"></canvas>
+<script src="../nagyjatek.js?v=72d47c05"></script>
+<script src="csomag.js?v=72d47c05"></script>
+<script>
+"use strict";
+const ROOT = "/home/web_user/.local/share/supertux2/", KEPT = "supertux2_config";
+nagyJatek.show("🐧", "SuperTux", "Irányítás: a <b>nyilakkal</b> mész, a <b>szóközzel</b> ugrasz, a <b>bal Ctrl</b> a különleges képesség. Válaszd: <b>Játék indítása</b>, aztán <b>Történet mód</b>.");
+// A játék ezeket a függvényeket hívja az oldaltól.
+let autofit = true, setSize = null, saving = false;
+function fit() {
+  if (!autofit || !window.Module || !Module.calledRun) return;
+  if (!setSize) setSize = Module.cwrap("set_resolution", "void", ["number", "number"]);
+  try { setSize(window.innerWidth, window.innerHeight); } catch (error) { /* még nem indult el */ }
+}
+window.supertux2_ispersistent = () => 1;
+window.supertux_setAutofit = (on) => { autofit = on; fit(); };
+window.supertux_onready = () => { nagyJatek.started(); fit(); };
+window.supertux_loadFiles = () => { const config = localStorage.getItem(KEPT) || FIRST_CONFIG; if (config) FS.writeFile(ROOT + "config", config); };
+window.supertux_saveFiles = () => { try { localStorage.setItem(KEPT, FS.readFile(ROOT + "config", { encoding: "utf8" })); } catch (error) { console.warn(error); } };
+window.supertux2_syncfs = () => { if (saving) return; saving = true; FS.syncfs((error) => { if (error) console.warn(error); saving = false; }); };
+window.supertux_download = window.supertux_upload = window.supertux_xhr_download = () => false;
+window.addEventListener("resize", fit);
+nagyJatek.save = () => new Promise((done) => {
+  if (!nagyJatek.running) { done(); return; }
+  try { Module.ccall("save_config", "void", [], []); supertux_saveFiles(); } catch (error) { console.warn(error); }
+  FS.syncfs(() => done());
+});
+const FIRST_CONFIG = "";
+(async () => {
+  await nagyJatek.ready();
+  const files = await nagyJatek.load(GAME_FILES);
+  nagyJatek.say("Mindjárt indul…", 0.9);
+  let most = 0;
+  window.Module = {
+    canvas: document.getElementById("canvas"),
+    preRun: [], postRun: [],
+    wasmBinary: files.program,
+    noAudioDecoding: true,
+    getPreloadedPackage: () => files.adat.buffer,
+    print: (text) => console.log(text),
+    printErr: (text) => console.warn(text),
+    monitorRunDependencies: (left) => { most = Math.max(most, left); if (!nagyJatek.running && !nagyJatek.failed && most > 9) nagyJatek.say("Előkészítem a pályákat…", 0.9 + 0.1 * (1 - left / most)); },
+    quit: (code, reason) => { nagyJatek.leave(); throw reason; },
+    onAbort: (what) => nagyJatek.fail(new Error("leállt: " + what)),
+  };
+  const script = document.createElement("script");
+  script.src = "supertux2.js?v=72d47c05";
+  script.onerror = () => nagyJatek.fail(new Error("supertux2.js"));
+  document.body.append(script);
+})().catch(nagyJatek.fail);
+</script>
+</body>
+</html>

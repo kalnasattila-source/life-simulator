@@ -8,4 +8,4 @@ Gépen egérrel és billentyűzettel, telefonon fekvő kijelzőn, érintéssel. 
 
 A motor Godot Engine (MIT, lásd `GODOT_LICENSE.txt`), a képecskék Noto Color Emoji (SIL OFL 1.1, lásd `NotoColorEmoji_LICENSE.txt`), a szereplők a MakeHuman, a mozgások a Quaternius CC0 anyagaiból készültek.
 
-Az `urfutam` mappa a HexGL (Thibaut Despoulain / BKcore) magyar, gyerekbarát átalakítása. Licence CC BY-NC 3.0: csak nem kereskedelmi célra használható, a részletek az `urfutam/LICENC.txt` fájlban. A gamerteremből elérhető SuperTuxKart és SuperTux külső, szabad játékok a saját oldalukon.
+Az `urfutam` mappa a HexGL (Thibaut Despoulain / BKcore) magyar, gyerekbarát átalakítása. Licence CC BY-NC 3.0: csak nem kereskedelmi célra használható, a részletek az `urfutam/LICENC.txt` fájlban. A `kart` mappa a SuperTuxKart, a `tux` mappa a SuperTux változatlan böngészős fordítása saját betöltő oldallal; mindkettő szabad játék (GPL 3 vagy újabb), a forráskód címe a `LICENC.txt` fájlokban van. Az adataik a [life-simulator-jatekok](https://github.com/kalnasattila-source/life-simulator-jatekok) tárolóban vannak.
