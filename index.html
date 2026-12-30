@@ -44,11 +44,11 @@ button:hover, button:focus-visible { background: #37b566; }
   <p id="info" class="small">Az első indítás letölti a játékot, ez egy kis időbe telik.</p>
   <p id="problem" role="alert"></p>
 </div>
-<script src="index.js?v=07a3a13c"></script>
+<script src="index.js?v=8eea743c"></script>
 <script>
 if (!window.WebGL2RenderingContext) window.WebGL2RenderingContext = function () {};  // régi böngészőben is eljussunk a magyarázó feliratig
-const CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":17102324,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
-const VERSION = "07a3a13c";
+const CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":20585028,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const VERSION = "8eea743c";
 window.TOWN_SERVER = "wss://life-simulator-varos.kalnasattila.workers.dev/varos";  // a közös város kiszolgálója (project.godot: config/town_server)
 const THREADS = false;
 const PHONE = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && !matchMedia("(any-pointer: fine)").matches);
@@ -151,7 +151,7 @@ window.setPixelLimit = (count) => { pixelLimit = count; };
 Object.defineProperty(window, "devicePixelRatio", { configurable: true, get: () =>
   Math.min(screenRatio.get.call(window), Math.sqrt(pixelLimit / Math.max(1, innerWidth * innerHeight))) });
 // A motor és a játék tömörítve, 8 MB-os darabokban van fent: letöltés közben fűzzük össze és csomagoljuk ki.
-const PARTS = { "index.wasm": 2, "index.pck": 2,  };
+const PARTS = { "index.wasm": 2, "index.pck": 3,  };
 const fetchPlain = window.fetch.bind(window);
 window.fetch = async (what, options) => {
   const name = String(what.url || what).split("?")[0];
@@ -266,7 +266,7 @@ if (!PHONE && navigator.serviceWorker) navigator.serviceWorker.register("elkulon
   if (!window.crossOriginIsolated && !window.resumeGame && !sessionStorage.getItem("elkulonit") && start.style.display !== "none") window.shelterPage();
 }).catch((error) => console.warn(error));
 </script>
-<script src="gamerterem.js?v=07a3a13c"></script>
+<script src="gamerterem.js?v=8eea743c"></script>
 </body>
 </html>
 
