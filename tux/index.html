@@ -11,8 +11,8 @@
 </head>
 <body>
 <canvas id="canvas" tabindex="0" oncontextmenu="event.preventDefault()"></canvas>
-<script src="../nagyjatek.js?v=00626fa2"></script>
-<script src="csomag.js?v=00626fa2"></script>
+<script src="../nagyjatek.js?v=7847e871"></script>
+<script src="csomag.js?v=7847e871"></script>
 <script>
 "use strict";
 const ROOT = "/home/web_user/.local/share/supertux2/", KEPT = "supertux2_config";
@@ -56,7 +56,7 @@ const FIRST_CONFIG = "";
     onAbort: (what) => nagyJatek.fail(new Error("leállt: " + what)),
   };
   const script = document.createElement("script");
-  script.src = "supertux2.js?v=00626fa2";
+  script.src = "supertux2.js?v=7847e871";
   script.onerror = () => nagyJatek.fail(new Error("supertux2.js"));
   document.body.append(script);
 })().catch(nagyJatek.fail);
