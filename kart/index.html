@@ -11,8 +11,8 @@
 </head>
 <body>
 <canvas id="canvas" tabindex="0" oncontextmenu="event.preventDefault()"></canvas>
-<script src="../nagyjatek.js?v=c86b3338"></script>
-<script src="csomag.js?v=c86b3338"></script>
+<script src="../nagyjatek.js?v=c89405e1"></script>
+<script src="csomag.js?v=c89405e1"></script>
 <script>
 "use strict";
 const HOME = "/home", CONFIG_DIR = HOME + "/web_user/.config/supertuxkart/config-0.10";
@@ -104,7 +104,7 @@ function prepareHome() {
     onAbort: (what) => nagyJatek.fail(new Error("leállt: " + what)),
   };
   const script = document.createElement("script");
-  script.src = "supertuxkart.js?v=c86b3338";
+  script.src = "supertuxkart.js?v=c89405e1";
   script.onerror = () => nagyJatek.fail(new Error("supertuxkart.js"));
   document.body.append(script);
 })().catch(nagyJatek.fail);
