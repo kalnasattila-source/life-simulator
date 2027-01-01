@@ -2,8 +2,9 @@
   "name": "life-simulator-varos",
   "main": "src/index.js",
   "compatibility_date": "2026-11-01",
-  "durable_objects": { "bindings": [{ "name": "TOWNS", "class_name": "TownRoom" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["TownRoom"] }],
+  "durable_objects": { "bindings": [{ "name": "TOWNS", "class_name": "TownRoom" }, { "name": "LOG", "class_name": "VisitLog" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["TownRoom"] }, { "tag": "v2", "new_sqlite_classes": ["VisitLog"] }],
   // Innen lehet belépni (a játék oldala).
-  "vars": { "ORIGINS": "kalnasattila-source.github.io" }
+  // NAPLO: a belépési napló kódjának SHA-256 lenyomata (maga a kód nincs a tárolóban).
+  "vars": { "ORIGINS": "kalnasattila-source.github.io", "NAPLO": "31ceb1297a2ef5653ebbbabb567a8b5f74ffc44305f26a89055aa9e69440ba57" }
 }

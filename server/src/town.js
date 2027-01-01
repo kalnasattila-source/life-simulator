@@ -13,8 +13,9 @@ const round = (value) => Math.round(value * 100) / 100;
 
 export class Town {
   // send(socket, text), close(socket, code, reason); clock: ezredmásodperc; later(fn, ms): időzítő
-  constructor({ send, close, clock = () => Date.now(), later = (run, ms) => setTimeout(run, ms) }) {
-    Object.assign(this, { send, close, clock, later });
+  // barred(socket, name): most nem jöhet be (kidobták); gone(player, at): kilépett, utoljára ekkor volt itt
+  constructor({ send, close, clock = () => Date.now(), later = (run, ms) => setTimeout(run, ms), barred = () => false, gone = () => {} }) {
+    Object.assign(this, { send, close, clock, later, barred, gone });
     this.players = new Map(); // socket -> játékos
     this.nextId = 1;
     this.timer = null;
@@ -32,7 +33,7 @@ export class Town {
 
   saved(socket) {
     const p = this.players.get(socket);
-    return p && { id: p.id, name: p.name, character: p.character, outfit: p.outfit, state: p.state, seat: p.seat, seen: p.seen };
+    return p && { id: p.id, name: p.name, character: p.character, outfit: p.outfit, state: p.state, seat: p.seat, seen: p.seen, place: p.place, from: p.from, visit: p.visit };
   }
 
   get full() {
@@ -69,6 +70,7 @@ export class Town {
     if (this.full) { this.send(socket, '{"t":"full"}'); return this.close(socket, 4001, "tele"); }
     if (!Array.isArray(data.name) || data.name.length !== 2 || !data.name.every((part) => whole(part, 0, 99)) || !LOOKS.test(data.character) || !LOOKS.test(data.outfit))
       return this.close(socket, 1008, "hibas");
+    if (this.barred(socket, data.name)) return this.close(socket, 4003, "kidobva");
     const player = { id: this.nextId++, name: [data.name[0], data.name[1]], character: data.character, outfit: data.outfit, state: null, seat: -1, fresh: true, dirty: false, count: 0, second: 0, seen: this.clock() };
     this.send(socket, JSON.stringify({ t: "welcome", id: player.id, players: [...this.players.values()].map((p) => this.card(p)), tag: this.tag ? { it: this.tag.it, members: [...this.tag.members] } : null, quiz: this.quiz.round, seats: this.seats() }));
     this.players.set(socket, player);
@@ -80,6 +82,7 @@ export class Town {
     const player = this.players.get(socket) ?? (whole(saved?.id, 1, 1e9) ? saved : null);
     if (!player) return;
     this.players.delete(socket);
+    this.gone(player, this.clock() - player.seen > LIMITS.silentMs ? player.seen : this.clock());
     this.everyone({ t: "leave", id: player.id });
     this.leaveTag(player);
     if (player.seat >= 0) this.everyone({ t: "seats", s: this.seats() });
